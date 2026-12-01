@@ -13,8 +13,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$MacMirrorViewerReleaseTag = "v1.0.0"
-$MacMirrorViewerUrl = "https://github.com/kimpossible-TY/mac-mirror/releases/download/$MacMirrorViewerReleaseTag/mac-mirror-viewer.exe"
+$MacMirrorViewerUrl = "https://github.com/kimpossible-TY/mac-mirror/releases/latest/download/mac-mirror-viewer.exe"
 $TigerVncViewerUrl = "https://sourceforge.net/projects/tigervnc/files/stable/1.16.2/vncviewer64-1.16.2.exe/download"
 $TailscaleStableMetaUrl = "https://pkgs.tailscale.com/stable/?mode=json"
 $TailscaleStableBaseUrl = "https://pkgs.tailscale.com/stable"
