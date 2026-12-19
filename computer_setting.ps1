@@ -317,10 +317,33 @@ function Invoke-Step {
     & $ScriptBlock
 }
 
+function Test-ScoopBucketExists {
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    $BucketDir = Join-Path $env:USERPROFILE "scoop\buckets\$Name"
+    return (Test-Path -LiteralPath $BucketDir -PathType Container)
+}
+
+function Repair-ScoopBucket {
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    if (Test-ScoopBucketExists $Name) {
+        return
+    }
+
+    # Scoop's own `scoop update` expects main to exist and aborts when it is
+    # missing, so recreate a missing bucket before updating or installing.
+    Write-Host "Adding missing Scoop bucket: $Name" -ForegroundColor Cyan
+    scoop bucket add $Name
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to add the Scoop '$Name' bucket."
+    }
+}
+
 function Test-ScoopPackageInstalled {
     param([Parameter(Mandatory = $true)][string]$Name)
 
-    $null = scoop prefix $Name 2>$null
+    $null = scoop prefix $Name *> $null
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -334,6 +357,9 @@ function Install-ScoopPackage {
 
     Write-Host "Installing: $Name" -ForegroundColor Cyan
     scoop install $Name
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to install Scoop package: $Name"
+    }
 }
 
 function Install-DevTunnel {
@@ -692,6 +718,9 @@ else {
 }
 
 Invoke-Step "Installing Git for Scoop..." {
+    # Scoop's updater fails if the main bucket directory is missing, so repair
+    # the bucket before installing/upgrading anything that needs its manifests.
+    Repair-ScoopBucket "main"
     Install-ScoopPackage "git"
 }
 
@@ -704,6 +733,9 @@ Invoke-Step "Updating Scoop..." {
     $MissingScoopPackages = @($AllScoopPackages | Where-Object { !(Test-ScoopPackageInstalled $_) })
     if (($MissingScoopPackages.Count -gt 0 -or $Update) -and (Test-ScoopBucketsClean)) {
         scoop update
+        if ($LASTEXITCODE -ne 0) {
+            throw "Scoop update failed."
+        }
     }
     elseif ($MissingScoopPackages.Count -eq 0) {
         Write-Host "All Scoop packages are already installed (skipping scoop update)." -ForegroundColor DarkGray
@@ -765,12 +797,11 @@ Invoke-Step "Configuring PowerShell completion, prompt, and mac shortcuts..." {
 }
 
 Invoke-Step "Adding Scoop extras bucket..." {
-    $ExtrasBucketDir = Join-Path $env:USERPROFILE "scoop\buckets\extras"
-    if (!(Test-Path -LiteralPath $ExtrasBucketDir)) {
-        scoop bucket add extras
+    if (Test-ScoopBucketExists "extras") {
+        Write-Host "Bucket already added: extras" -ForegroundColor DarkGray
     }
     else {
-        Write-Host "Bucket already added: extras" -ForegroundColor DarkGray
+        Repair-ScoopBucket "extras"
     }
 }
 
