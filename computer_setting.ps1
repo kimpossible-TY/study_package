@@ -347,6 +347,40 @@ function Test-ScoopPackageInstalled {
     return ($LASTEXITCODE -eq 0)
 }
 
+function Test-PowerToysInstalled {
+    if (Test-ScoopPackageInstalled "powertoys") {
+        return $true
+    }
+
+    $CandidatePaths = @()
+    foreach ($Root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)) {
+        if (![string]::IsNullOrWhiteSpace($Root)) {
+            $CandidatePaths += (Join-Path $Root "PowerToys\PowerToys.exe")
+        }
+    }
+    foreach ($Path in $CandidatePaths) {
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            return $true
+        }
+    }
+
+    if (Test-Command "PowerToys") {
+        return $true
+    }
+
+    try {
+        $PowerToysAppx = @(Get-AppxPackage -Name "Microsoft.PowerToys*" -ErrorAction Stop)
+        if ($PowerToysAppx.Count -gt 0) {
+            return $true
+        }
+    }
+    catch {
+        # Ignore when Get-AppxPackage is unavailable in the current environment.
+    }
+
+    return $false
+}
+
 function Install-ScoopPackage {
     param([Parameter(Mandatory = $true)][string]$Name)
 
@@ -730,7 +764,14 @@ Invoke-Step "Configuring VS Code Git path..." {
 
 Invoke-Step "Updating Scoop..." {
     $AllScoopPackages = @("git") + $ScoopPackages + $ExtraPackages
-    $MissingScoopPackages = @($AllScoopPackages | Where-Object { !(Test-ScoopPackageInstalled $_) })
+    $MissingScoopPackages = @($AllScoopPackages | Where-Object {
+        if ($_ -eq "powertoys") {
+            !(Test-PowerToysInstalled)
+        }
+        else {
+            !(Test-ScoopPackageInstalled $_)
+        }
+    })
     if (($MissingScoopPackages.Count -gt 0 -or $Update) -and (Test-ScoopBucketsClean)) {
         scoop update
         if ($LASTEXITCODE -ne 0) {
@@ -807,6 +848,10 @@ Invoke-Step "Adding Scoop extras bucket..." {
 
 Invoke-Step "Installing 64-bit Windows PowerToys..." {
     foreach ($Package in $ExtraPackages) {
+        if ($Package -eq "powertoys" -and (Test-PowerToysInstalled)) {
+            Write-Host "PowerToys is already installed (skipping Scoop install)." -ForegroundColor DarkGray
+            continue
+        }
         Install-ScoopPackage $Package
     }
 }
