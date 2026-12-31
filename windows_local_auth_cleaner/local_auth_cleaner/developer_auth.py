@@ -19,8 +19,10 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from .cleaning import PathCleaner
+from .desktop_apps import DesktopAppAuthManager
 from .models import AccountAuditEntry, ActionResult, CleanTarget
 from .powershell import PowerShellProfileManager
+from .processes import BrowserProcessManager
 
 
 @dataclass(frozen=True)
@@ -162,6 +164,9 @@ class WindowsCredentialStore:
                 "vscode",
                 "visual studio code",
                 "azure",
+                "chatgpt",
+                "openai",
+                "antigravity",
             )
         )
 
@@ -174,6 +179,7 @@ class UserEnvironmentStore:
         "GITHUB_TOKEN",
         "GITHUB_ENTERPRISE_TOKEN",
         "AZURE_DEVOPS_EXT_PAT",
+        "AGY_ADC_AUTH",
     }
 
     def list_token_names(self) -> set[str] | None:
@@ -262,6 +268,9 @@ class DeveloperAuthService:
         tailscale_command: str | None = None,
         tailscale_state_dir: Path | None = None,
         mac_mirror_dir: Path | None = None,
+        desktop_apps: DesktopAppAuthManager | None = None,
+        process_manager: BrowserProcessManager | None = None,
+        close_apps: bool = True,
     ) -> None:
         self._runner = runner or CommandRunner()
         self._credential_store = credential_store or WindowsCredentialStore()
@@ -279,6 +288,12 @@ class DeveloperAuthService:
             if mac_mirror_dir is not None
             else (Path(local_app_data) / "Programs" / "mac-mirror" if local_app_data else None)
         )
+        self.desktop_apps = desktop_apps or DesktopAppAuthManager(
+            runner=self._runner,
+            app_data=app_data,
+            process_manager=process_manager,
+            close_apps=close_apps,
+        )
 
     def audit(self) -> list[AccountAuditEntry]:
         """Return a complete best-effort audit; one unavailable tool never hides others."""
@@ -289,6 +304,7 @@ class DeveloperAuthService:
         entries.extend(self._audit_remote_tunnels())
         entries.extend(self._audit_devtunnel())
         entries.extend(self._audit_tailscale_mac_mirror())
+        entries.extend(self.desktop_apps.audit())
         entries.extend(self._audit_credentials())
         entries.extend(self._audit_environment())
         entries.extend(self.powershell_profiles.audit())
@@ -438,6 +454,7 @@ class DeveloperAuthService:
         results.extend(self._remove_tunnels(apply_changes, confirm))
         results.extend(self._remove_devtunnel(apply_changes, confirm))
         results.extend(self._remove_tailscale_mac_mirror(apply_changes, confirm))
+        results.extend(self.desktop_apps.remove(apply_changes, confirm))
         results.extend(self._remove_credentials(apply_changes, confirm))
         results.extend(self._remove_environment(apply_changes, confirm))
         results.extend(self.powershell_profiles.remove(apply_changes, confirm))

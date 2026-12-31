@@ -50,7 +50,9 @@ $PersonalPaths = @(
     (Join-Path $env:LOCALAPPDATA 'Programs\tailscale'),
     (Join-Path $env:LOCALAPPDATA 'Programs\tigervnc'),
     (Join-Path $env:LOCALAPPDATA 'Programs\mac-mirror'),
-    (Join-Path $env:LOCALAPPDATA 'Programs\windows-local-auth-cleaner')
+    (Join-Path $env:LOCALAPPDATA 'Programs\windows-local-auth-cleaner'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'),
+    (Join-Path $env:LOCALAPPDATA 'agy\bin')
 )
 foreach ($Path in $PersonalPaths) {
     if ((Test-Path -LiteralPath $Path) -and ($env:Path -split [IO.Path]::PathSeparator -notcontains $Path)) {
@@ -199,7 +201,9 @@ function Update-ProcessPath {
         (Join-Path $env:LOCALAPPDATA "Programs\tailscale"),
         (Join-Path $env:LOCALAPPDATA "Programs\tigervnc"),
         (Join-Path $env:LOCALAPPDATA "Programs\mac-mirror"),
-        (Join-Path $env:LOCALAPPDATA "Programs\windows-local-auth-cleaner")
+        (Join-Path $env:LOCALAPPDATA "Programs\windows-local-auth-cleaner"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Antigravity\bin"),
+        (Join-Path $env:LOCALAPPDATA "agy\bin")
     )
 
     $env:Path = ($PathParts | Where-Object { $_ }) -join [IO.Path]::PathSeparator
@@ -379,6 +383,183 @@ function Test-PowerToysInstalled {
     }
 
     return $false
+}
+
+function Test-CodexDesktopInstalled {
+    try {
+        $Packages = @(
+            Get-AppxPackage -Name "OpenAI.ChatGPT-Desktop*" -ErrorAction Stop
+            Get-AppxPackage -Name "OpenAI.Codex*" -ErrorAction Stop
+        )
+        if ($Packages.Count -gt 0) {
+            return $true
+        }
+    }
+    catch {
+        # Ignore when Get-AppxPackage is unavailable in the current environment.
+    }
+
+    if (![string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $Candidates = @(
+            (Join-Path $env:LOCALAPPDATA "Programs\ChatGPT\ChatGPT.exe"),
+            (Join-Path $env:LOCALAPPDATA "OpenAI\ChatGPT\ChatGPT.exe")
+        )
+        foreach ($Candidate in $Candidates) {
+            if (Test-Path -LiteralPath $Candidate -PathType Leaf) {
+                return $true
+            }
+        }
+    }
+
+    return $false
+}
+
+function Install-CodexDesktop {
+    # Microsoft Store MSIX package (9PLM9XGG6VKS) installs per-user in an
+    # AppContainer sandbox without administrator privileges.
+    $AlreadyInstalled = Test-CodexDesktopInstalled
+    if ($AlreadyInstalled -and !$Update) {
+        Write-Host "Codex / ChatGPT Desktop is already installed (skipping install)." -ForegroundColor DarkGray
+        return
+    }
+
+    if (!(Test-Command "winget")) {
+        Write-Warning "winget was not found; install ChatGPT / Codex Desktop from Microsoft Store (ID: 9PLM9XGG6VKS)."
+        return
+    }
+
+    $Action = if ($AlreadyInstalled) { "upgrade" } else { "install" }
+    $WingetArgs = @(
+        $Action,
+        "--id", "9PLM9XGG6VKS",
+        "--exact",
+        "--source", "msstore",
+        "--accept-package-agreements",
+        "--accept-source-agreements"
+    )
+
+    try {
+        & winget @WingetArgs
+        # -1978335189 (0x8A15002B) = winget "already installed / no applicable update"
+        if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335189) {
+            Write-Warning "Codex / ChatGPT Desktop $Action did not complete (winget exit code: $LASTEXITCODE). Install manually from Microsoft Store (ID: 9PLM9XGG6VKS)."
+            return
+        }
+    }
+    catch {
+        Write-Warning "Codex / ChatGPT Desktop installation failed: $_"
+        return
+    }
+
+    Write-Host "Codex / ChatGPT Desktop installed for the current user (sign in manually; run 'wac' before leaving)." -ForegroundColor DarkGray
+}
+
+function Install-CodexCli {
+    $AlreadyInstalled = Test-Command "codex"
+    if ($AlreadyInstalled -and !$Update) {
+        Write-Host "Codex CLI is already installed (skipping npm install)." -ForegroundColor DarkGray
+        return
+    }
+
+    $NpmExe = Join-Path $env:USERPROFILE "scoop\shims\npm.cmd"
+    if (!(Test-Path -LiteralPath $NpmExe -PathType Leaf)) {
+        $NpmCmd = Get-Command "npm" -ErrorAction SilentlyContinue
+        if ($NpmCmd) {
+            $NpmExe = $NpmCmd.Source
+        }
+        else {
+            Write-Warning "npm was not found; skipping Codex CLI (@openai/codex) installation."
+            return
+        }
+    }
+
+    $PackageSpec = if ($Update) { "@openai/codex@latest" } else { "@openai/codex" }
+    try {
+        & $NpmExe install -g $PackageSpec
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Codex CLI installation failed (npm exit code: $LASTEXITCODE). Run 'npm install -g @openai/codex' manually."
+            return
+        }
+    }
+    catch {
+        Write-Warning "Codex CLI installation failed: $_"
+        return
+    }
+
+    Update-ProcessPath
+    Write-Host "Codex CLI installed in the current-user Node.js environment (sign in manually; run 'wac' before leaving)." -ForegroundColor DarkGray
+}
+
+function Test-AntigravityInstalled {
+    if (![string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $Candidates = @(
+            (Join-Path $env:LOCALAPPDATA "Programs\Antigravity\Antigravity.exe"),
+            (Join-Path $env:LOCALAPPDATA "Programs\Antigravity IDE\Antigravity.exe")
+        )
+        foreach ($Candidate in $Candidates) {
+            if (Test-Path -LiteralPath $Candidate -PathType Leaf) {
+                return $true
+            }
+        }
+    }
+
+    return (Test-Command "antigravity") -or (Test-Command "agy")
+}
+
+function Register-AntigravityPaths {
+    if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        return
+    }
+    foreach ($Dir in @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Antigravity\bin"),
+        (Join-Path $env:LOCALAPPDATA "agy\bin")
+    )) {
+        if (Test-Path -LiteralPath $Dir -PathType Container) {
+            Add-UserPathEntry -Directory $Dir
+        }
+    }
+}
+
+function Install-Antigravity {
+    $AlreadyInstalled = Test-AntigravityInstalled
+    if ($AlreadyInstalled -and !$Update) {
+        Register-AntigravityPaths
+        Write-Host "Google Antigravity is already installed (skipping install)." -ForegroundColor DarkGray
+        return
+    }
+
+    if (!(Test-Command "winget")) {
+        Write-Warning "winget was not found; download Google Antigravity manually from https://antigravity.google/download"
+        return
+    }
+
+    $Action = if ($AlreadyInstalled) { "upgrade" } else { "install" }
+    $WingetArgs = @(
+        $Action,
+        "--id", "Google.Antigravity",
+        "--exact",
+        "--scope", "user",
+        "--silent",
+        "--accept-package-agreements",
+        "--accept-source-agreements"
+    )
+
+    try {
+        & winget @WingetArgs
+        # -1978335189 (0x8A15002B) = winget "already installed / no applicable update"
+        if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335189) {
+            Write-Warning "Google Antigravity $Action did not complete (winget exit code: $LASTEXITCODE). Download manually from https://antigravity.google/download"
+            return
+        }
+    }
+    catch {
+        Write-Warning "Google Antigravity installation failed: $_"
+        return
+    }
+
+    Register-AntigravityPaths
+    Update-ProcessPath
+    Write-Host "Google Antigravity installed for the current user (sign in manually; run 'wac' before leaving)." -ForegroundColor DarkGray
 }
 
 function Install-ScoopPackage {
@@ -856,6 +1037,15 @@ Invoke-Step "Installing 64-bit Windows PowerToys..." {
     }
 }
 
+Invoke-Step "Installing OpenAI Codex (Desktop app + CLI) for the current user..." {
+    Install-CodexDesktop
+    Install-CodexCli
+}
+
+Invoke-Step "Installing Google Antigravity for the current user..." {
+    Install-Antigravity
+}
+
 Invoke-Step "Preparing Neovim configuration folder..." {
     $NvimConfigDir = Join-Path $env:LOCALAPPDATA "nvim"
     New-Item -ItemType Directory -Path $NvimConfigDir -Force | Out-Null
@@ -961,6 +1151,7 @@ Write-Host "PowerToys was installed from the Scoop extras bucket for 64-bit Wind
 Write-Host "PowerShell profiles saved for Windows PowerShell and PowerShell 7. Open a new shell to load all settings." -ForegroundColor Green
 Write-Host "Mac screen mirroring shortcut: mac-mirror (stop & sign out before leaving: mac-mirror-stop --logout)." -ForegroundColor Green
 Write-Host "Mac SSH shortcut: mac (connect Dev Tunnel first). Run wac before leaving to remove managed profile settings." -ForegroundColor Green
+Write-Host "AI apps (Codex & Antigravity) installed in the current user account. Run 'wac' before leaving to clear local login data." -ForegroundColor Green
 
 if (!$SkipMacMirror) {
     Invoke-Step "Opening Lagrangian web viewer in Microsoft Edge via Tailscale SOCKS5..." {

@@ -43,7 +43,10 @@ class BrowserCleanerApp:
         self._process_manager = process_manager
         self._path_cleaner = path_cleaner
         self._ui = ui
-        self._developer_auth = developer_auth or DeveloperAuthService()
+        self._developer_auth = developer_auth or DeveloperAuthService(
+            process_manager=process_manager,
+            close_apps=options.close_browsers,
+        )
         self._vscode = vscode or VscodeProfileManager(cleaner=path_cleaner, process_manager=process_manager)
         self._verification = verification or VerificationService(
             self._developer_auth, catalog, profile_finder, self._vscode

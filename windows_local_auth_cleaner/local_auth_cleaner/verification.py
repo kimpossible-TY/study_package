@@ -42,7 +42,7 @@ class VerificationService:
             entries.append(
                 VerificationEntry(
                     "Remote tokens and cloud sessions",
-                    "GitHub, Microsoft, and Google account security pages",
+                    "GitHub, Microsoft, Google, and OpenAI account security pages",
                     "remote revocation recommended",
                     "local logout/removal does not revoke remote OAuth tokens, PATs, SSH keys, or cloud sessions",
                 )
@@ -76,6 +76,7 @@ class VerificationService:
     def _verify_developer_auth(self) -> list[VerificationEntry]:
         entries: list[VerificationEntry] = []
         entries.extend(self._developer_auth.powershell_profiles.verify())
+        entries.extend(self._developer_auth.desktop_apps.verify())
         gh_accounts = self._developer_auth.github_cli_accounts()
         if gh_accounts is None:
             entries.append(VerificationEntry("GitHub CLI", "gh auth status", "manual verification required", "GitHub CLI is unavailable"))

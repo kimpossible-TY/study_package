@@ -139,7 +139,14 @@ gh auth logout --hostname github.com --user <username>
 
 That removes local CLI authentication only; it does **not** revoke the remote OAuth token. Git Credential Manager uses `git credential-manager github logout <username>` when installed. VS Code Remote Tunnel uses `code tunnel unregister` or `code-insiders tunnel unregister` when status indicates a possible registration.
 
-Credential Manager is accessed through the Windows Credential API, not localized `cmdkey /list` parsing. Only targets clearly related to GitHub, Git Credential Manager, VS Code, or Azure are candidates. RDP, SMB, Wi-Fi, corporate-network, and unknown credentials are not selected. Environment-token removal only operates in `HKCU\Environment`; it never changes Machine-scope variables.
+Credential Manager is accessed through the Windows Credential API, not localized `cmdkey /list` parsing. Only targets clearly related to GitHub, Git Credential Manager, VS Code, Azure, ChatGPT/OpenAI, or Antigravity are candidates. RDP, SMB, Wi-Fi, corporate-network, and unknown credentials are not selected. Environment-token removal only operates in `HKCU\Environment`; it never changes Machine-scope variables.
+
+### ChatGPT Desktop and Google Antigravity
+
+Default cleanup (`wac`) and `--category developer-auth` also clear local login and session data for the Windows **ChatGPT Desktop** app and **Google Antigravity** (app + `agy` CLI):
+
+- **ChatGPT Desktop**: closes `ChatGPT.exe` (unless `--keep-browsers` is passed), removes Microsoft Store package state/cache directories (`%LOCALAPPDATA%\Packages\OpenAI.ChatGPT-Desktop_*\LocalState`, `LocalCache`, `RoamingState`, `TempState`) plus standalone app-data folders if present, and clears matching ChatGPT/OpenAI Windows Credential Manager entries.
+- **Google Antigravity**: closes `Antigravity.exe` / `agy.exe` / language-server helpers (unless `--keep-browsers` is passed), runs `agy logout` when available, removes local auth/session databases and storage under `%APPDATA%\Antigravity` (and `Antigravity IDE`) as well as `%USERPROFILE%\.gemini\antigravity` auth/state files (while preserving `User\settings.json` and local conversations), and clears matching Antigravity Windows Credential Manager entries and `AGY_ADC_AUTH` from `HKCU\Environment`.
 
 ### Microsoft Dev Tunnels on a shared PC
 
@@ -241,6 +248,7 @@ The most certain local-device cleanup is removing the old Windows user profile, 
 - `models.py`: options, targets, audit/action/verification models
 - `config.py`, `profiles.py`, `cleaning.py`: category discovery and safe path deletion
 - `developer_auth.py`: supported CLI/API audit and logout/removal
+- `desktop_apps.py`: ChatGPT Desktop and Google Antigravity local auth/session cleanup
 - `vscode.py`: safe backup and explicit profile wipe
 - `verification.py`: non-destructive local verification
 

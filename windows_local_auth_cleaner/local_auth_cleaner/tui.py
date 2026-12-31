@@ -290,7 +290,7 @@ class TerminalUI:
         print()
         self._color_print("Remote follow-up (this tool never revokes remote sessions or tokens)", Colors.BOLD)
         print("Review GitHub OAuth Applications, personal access tokens, SSH keys, and active sessions.")
-        print("Review Microsoft account devices/sessions and Google account devices/sessions.")
+        print("Review Microsoft, Google, and OpenAI/ChatGPT account devices and active sessions.")
 
     def print_windows_profile_guidance(self) -> None:
         if not self._verbose:
