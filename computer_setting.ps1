@@ -1,6 +1,9 @@
 
 # ==============================================================================
 # Windows user-level development environment bootstrapper
+#
+# Run after downloading:
+#   powershell -ExecutionPolicy Bypass -File .\computer_setting.ps1
 # ==============================================================================
 
 param(
