@@ -506,7 +506,7 @@ function Test-AntigravityInstalled {
         }
     }
 
-    return (Test-Command "antigravity") -or (Test-Command "agy")
+    return Test-Command "antigravity"
 }
 
 function Register-AntigravityPaths {
@@ -521,6 +521,52 @@ function Register-AntigravityPaths {
             Add-UserPathEntry -Directory $Dir
         }
     }
+}
+
+function Install-AntigravityCli {
+    $AgyExe = if (![string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        Join-Path $env:LOCALAPPDATA "agy\bin\agy.exe"
+    }
+    else {
+        $null
+    }
+    $AlreadyInstalled = (Test-Command "agy") -or ($AgyExe -and (Test-Path -LiteralPath $AgyExe -PathType Leaf))
+    if ($AlreadyInstalled -and !$Update) {
+        Register-AntigravityPaths
+        Write-Host "Antigravity CLI (agy) is already installed (skipping install)." -ForegroundColor DarkGray
+        return
+    }
+
+    $InstallerPath = Join-Path ([IO.Path]::GetTempPath()) ("antigravity-cli-install-{0}.cmd" -f [Guid]::NewGuid().ToString("N"))
+    try {
+        Enable-Tls12
+        Invoke-WebRequest `
+            -Uri "https://antigravity.google/cli/install.cmd" `
+            -UseBasicParsing `
+            -OutFile $InstallerPath
+        $ScriptText = [IO.File]::ReadAllText($InstallerPath, [Text.Encoding]::UTF8)
+        if ([string]::IsNullOrWhiteSpace($ScriptText)) {
+            throw "The downloaded Antigravity CLI installer script is empty."
+        }
+        & cmd.exe /c "`"$InstallerPath`""
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Antigravity CLI (agy) install did not complete (exit code: $LASTEXITCODE). Run manually from https://antigravity.google/download"
+            return
+        }
+    }
+    catch {
+        Write-Warning "Antigravity CLI (agy) installation failed: $_"
+        return
+    }
+    finally {
+        if (Test-Path -LiteralPath $InstallerPath) {
+            Remove-Item -LiteralPath $InstallerPath -Force
+        }
+    }
+
+    Register-AntigravityPaths
+    Update-ProcessPath
+    Write-Host "Antigravity CLI (agy) installed for the current user (sign in manually; run 'wac' before leaving)." -ForegroundColor DarkGray
 }
 
 function Install-Antigravity {
@@ -1045,8 +1091,9 @@ Invoke-Step "Installing OpenAI Codex (Desktop app + CLI) for the current user...
     Install-CodexCli
 }
 
-Invoke-Step "Installing Google Antigravity for the current user..." {
+Invoke-Step "Installing Google Antigravity (Desktop app + CLI) for the current user..." {
     Install-Antigravity
+    Install-AntigravityCli
 }
 
 Invoke-Step "Preparing Neovim configuration folder..." {
