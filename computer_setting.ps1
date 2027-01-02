@@ -63,6 +63,23 @@ foreach ($Path in $PersonalPaths) {
     }
 }
 
+function global:Invoke-StudyMacCodex {
+    $tool = Join-Path $env:LOCALAPPDATA 'Programs\mac-codex\client.py'
+    $python = Join-Path $env:USERPROFILE 'scoop\shims\python.exe'
+    if (!(Test-Path $python)) { $python = 'python.exe' }
+    & $python -I $tool @args
+    if ($LASTEXITCODE -ne 0) { throw 'Mac Codex command failed' }
+}
+function global:mac-codex { param([ValidateRange(1,8)][int]$Hours=4) Invoke-StudyMacCodex start --hours $Hours }
+function global:mac-codex-status { Invoke-StudyMacCodex status }
+function global:mac-codex-stop { Invoke-StudyMacCodex stop }
+function global:wac {
+    if (!$args.Count -and (Test-Path (Join-Path $env:USERPROFILE '.ssh\study-mac-codex\state.json'))) {
+        mac-codex-stop
+    }
+    & (Join-Path $env:LOCALAPPDATA 'Programs\windows-local-auth-cleaner\wac.cmd') @args
+}
+
 function global:mac {
     ssh -o PubkeyAuthentication=no taeyoung@127.0.0.1 @args
 }
@@ -1017,6 +1034,24 @@ Invoke-Step "Installing Mac VNC tunnel & launcher helper (mac_vnc_tunnel.py)..."
     Install-MacMirrorTool
 }
 
+function Install-StudyMacCodex {
+    $dir = Join-Path $env:LOCALAPPDATA 'Programs\mac-codex'
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $temp = Join-Path $dir ([guid]::NewGuid().ToString() + '.tmp')
+    try {
+        if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'mac_codex\client.py'))) {
+            Copy-Item (Join-Path $PSScriptRoot 'mac_codex\client.py') $temp
+        } else {
+            Invoke-WebRequest 'https://raw.githubusercontent.com/kimpossible-TY/study_package/main/mac_codex/client.py' -UseBasicParsing -OutFile $temp
+        }
+        if ((Get-FileHash $temp).Hash -ne 'c84ee5b25104bdcbf7716c089a09b489ac5780ec7d87ac6a4787f8c4df8b9c28') { throw 'Mac Codex checksum mismatch' }
+        Move-Item -LiteralPath $temp -Destination (Join-Path $dir 'client.py') -Force
+    } finally {
+        if (Test-Path $temp) { Remove-Item -LiteralPath $temp }
+    }
+}
+Invoke-Step "Installing Mac Codex shortcuts..." { Install-StudyMacCodex }
+
 Invoke-Step "Configuring PowerShell completion, prompt, and mac shortcuts..." {
     Set-PersonalPowerShellProfile
 }
@@ -1154,7 +1189,7 @@ Write-Host "PowerToys was installed from the Scoop extras bucket for 64-bit Wind
 Write-Host "PowerShell profiles saved for Windows PowerShell and PowerShell 7. Open a new shell to load all settings." -ForegroundColor Green
 Write-Host "Mac screen mirroring shortcut: mac-mirror (stop & sign out before leaving: mac-mirror-stop --logout)." -ForegroundColor Green
 Write-Host "Mac SSH shortcut: mac (connect Dev Tunnel first). Run wac before leaving to remove managed profile settings." -ForegroundColor Green
-Write-Host "AI apps (Codex & Antigravity) installed in the current user account. Run 'wac' before leaving to clear local login data." -ForegroundColor Green
+Write-Host "AI apps (Codex & Antigravity) installed in the current user account. Sign out of AI apps separately before running wac." -ForegroundColor Green
 
 if (!$SkipMacMirror) {
     Invoke-Step "Opening Lagrangian web viewer in Microsoft Edge via Tailscale SOCKS5..." {
