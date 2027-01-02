@@ -74,7 +74,7 @@ function global:mac-codex { param([ValidateRange(1,8)][int]$Hours=4) Invoke-Stud
 function global:mac-codex-status { Invoke-StudyMacCodex status }
 function global:mac-codex-stop { Invoke-StudyMacCodex stop }
 function global:wac {
-    if (!$args.Count -and (Test-Path (Join-Path $env:USERPROFILE '.ssh\study-mac-codex\state.json'))) {
+    if ((!$args.Count -or ($args.Count -eq 1 -and $args[0] -eq '--codex-history')) -and (Test-Path (Join-Path $env:USERPROFILE '.ssh\study-mac-codex\state.json'))) {
         mac-codex-stop
     }
     & (Join-Path $env:LOCALAPPDATA 'Programs\windows-local-auth-cleaner\wac.cmd') @args
@@ -1146,8 +1146,8 @@ Invoke-Step "Preparing Neovim configuration folder..." {
     }
 }
 
-Invoke-Step "Installing Windows Local Auth Cleaner v0.3.0 from GitHub Release..." {
-    $CleanerReleaseTag = 'v0.3.0'
+Invoke-Step "Installing Windows Local Auth Cleaner v0.4.0 from GitHub Release..." {
+    $CleanerReleaseTag = 'v0.4.0'
     $ReleaseBase = "https://github.com/kimpossible-TY/windows-local-auth-cleaner/releases/download/$CleanerReleaseTag"
     $CleanerDir = Join-Path $env:LOCALAPPDATA "Programs\windows-local-auth-cleaner"
     $CleanerExe = Join-Path $CleanerDir "windows-local-auth-cleaner.exe"
@@ -1179,27 +1179,18 @@ Invoke-Step "Installing Windows Local Auth Cleaner v0.3.0 from GitHub Release...
     }
 
     if ($NeedsInstall) {
-        $LocalInstaller = $null
-        if (![string]::IsNullOrWhiteSpace($PSScriptRoot)) {
-            $CandidateInstaller = Join-Path $PSScriptRoot "windows_local_auth_cleaner\install.ps1"
-            if (Test-Path -LiteralPath $CandidateInstaller -PathType Leaf) {
-                $LocalInstaller = $CandidateInstaller
+        Enable-Tls12
+        $InstallerPath = Join-Path ([IO.Path]::GetTempPath()) ("windows-auth-cleaner-install-{0}.ps1" -f [Guid]::NewGuid())
+        try {
+            Invoke-WebRequest -Uri "$ReleaseBase/install.ps1" -OutFile $InstallerPath -UseBasicParsing
+            if ((Get-FileHash -LiteralPath $InstallerPath -Algorithm SHA256).Hash -ne 'ef6b7266eb63c759505485042f54e4d616269b583f5a766f91fb5ae43ab16258') {
+                throw "Cleaner installer checksum mismatch"
             }
+            & $InstallerPath -Tag $CleanerReleaseTag
         }
-
-        if ($LocalInstaller) {
-            & $LocalInstaller -Tag $CleanerReleaseTag
-        }
-        else {
-            $InstallerPath = Join-Path ([IO.Path]::GetTempPath()) ("windows-auth-cleaner-install-{0}.ps1" -f [Guid]::NewGuid().ToString('N'))
-            try {
-                Invoke-WebRequest -Uri "$ReleaseBase/install.ps1" -OutFile $InstallerPath -UseBasicParsing
-                & $InstallerPath -Tag $CleanerReleaseTag
-            }
-            finally {
-                if (Test-Path -LiteralPath $InstallerPath) {
-                    Remove-Item -LiteralPath $InstallerPath -Force
-                }
+        finally {
+            if (Test-Path -LiteralPath $InstallerPath) {
+                Remove-Item -LiteralPath $InstallerPath -Force
             }
         }
     }
@@ -1236,7 +1227,7 @@ Write-Host "PowerToys was installed from the Scoop extras bucket for 64-bit Wind
 Write-Host "PowerShell profiles saved for Windows PowerShell and PowerShell 7. Open a new shell to load all settings." -ForegroundColor Green
 Write-Host "Mac screen mirroring shortcut: mac-mirror (stop & sign out before leaving: mac-mirror-stop --logout)." -ForegroundColor Green
 Write-Host "Mac SSH shortcut: mac (connect Dev Tunnel first). Run wac before leaving to remove managed profile settings." -ForegroundColor Green
-Write-Host "AI apps (Codex & Antigravity) installed in the current user account. Sign out of AI apps separately before running wac." -ForegroundColor Green
+Write-Host "AI apps (Codex & Antigravity) installed in the current user account. Preview with wac --dry-run --codex-history. Close apps before cleanup." -ForegroundColor Green
 
 if (!$SkipMacMirror) {
     Invoke-Step "Opening Lagrangian web viewer in Microsoft Edge via Tailscale SOCKS5..." {
